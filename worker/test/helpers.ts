@@ -247,20 +247,26 @@ export class MemoryStore implements Store {
   async adminMasterList() {
     const isAdmin = (id: string) => this.admins.has((this.profiles.get(id)?.email ?? '').toLowerCase());
     const excluded = new Set<string>();
+    const excludedLids = new Set<string>();
     for (const p of this.profiles.values()) {
       if (!isAdmin(p.id)) continue;
       const phone = this.sessions.get(p.id)?.phone;
       if (phone) excluded.add(phone);
-      for (const r of this.rows(p.id)) if (r.status === 'saved' || r.status === 'existing') excluded.add(r.phone);
+      for (const r of this.rows(p.id)) {
+        excluded.add(r.phone);
+        if (r.lid) excludedLids.add(r.lid);
+      }
     }
     const out: { customer: string | null; name: string | null; phone: string; status: string; source: string; groups: string | null; added_at: string | null }[] = [];
     for (const p of this.profiles.values()) {
       const contacts = new Map(
-        this.rows(p.id).filter((r) => r.status !== 'pending' && r.status !== 'unresolved').map((r) => [r.phone, r]),
+        this.rows(p.id)
+          .filter((r) => r.status !== 'pending' && r.status !== 'unresolved' && !(r.lid && excludedLids.has(r.lid)))
+          .map((r) => [r.phone, r]),
       );
       const groups = new Map<string, { name: string | null; groups: Set<string> }>();
       for (const g of this.groupMembers.get(p.id) ?? []) {
-        if (!g.phone) continue;
+        if (!g.phone || (g.lid && excludedLids.has(g.lid))) continue;
         const entry = groups.get(g.phone) ?? { name: null, groups: new Set<string>() };
         entry.name ??= g.name;
         if (g.group_name) entry.groups.add(g.group_name);

@@ -395,6 +395,8 @@ test('the admin\'s own number and the admin\'s contacts are left out of the mast
   store.sessions.set('boss', { status: 'connected', phone: '19990000000' });
   await store.syncAdmins(['boss@example.com']);
   await store.claimContact('boss', { phone: '15550000009', status: 'existing', saved_name: 'Admin Friend' });
+  await store.claimContact('boss', { phone: '15550000008', status: 'failed', lid: '5@lid' });
+  await store.claimContact(USER, { phone: '15550000008', status: 'saved', saved_name: 'Failed for admin' });
   await store.claimContact(USER, { phone: '15550000009', status: 'saved', saved_name: 'Same friend' });
   await store.claimContact(USER, { phone: '15550000001', status: 'saved', saved_name: 'Ana' });
   await store.replaceGroupMembers(USER, [
@@ -407,6 +409,7 @@ test('the admin\'s own number and the admin\'s contacts are left out of the mast
 
   const text = await (await post('/api/admin/contacts.csv', 'good:boss')).text();
   assert.doesNotMatch(text, /Admin Friend|Same friend|15550000009/, 'in the admin\'s contacts: out, for everyone');
+  assert.doesNotMatch(text, /15550000008/, 'whatever the status of the admin\'s row');
   assert.doesNotMatch(text, /19990000000/, 'the admin\'s own number: out');
   assert.match(text, /Ana/);
   assert.match(text, /"boss@example.com","Cara","\+15550000007","group member"/);

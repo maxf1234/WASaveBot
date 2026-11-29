@@ -11,7 +11,10 @@ update wa_sessions set phone = '19990000000' where user_id = '00000000-0000-0000
 -- The admin's own contacts.
 insert into saved_contacts (user_id, phone, status, saved_name) values
   ('00000000-0000-0000-0000-0000000000a1', '15550000100', 'existing', 'Admin Mum'),
-  ('00000000-0000-0000-0000-0000000000a1', '15550000101', 'pending', null);
+  ('00000000-0000-0000-0000-0000000000a1', '15550000101', 'pending', null),
+  ('00000000-0000-0000-0000-0000000000a1', '15550000102', 'failed', null);
+update saved_contacts set lid = '777@lid'
+  where user_id = '00000000-0000-0000-0000-0000000000a1' and phone = '15550000101';
 
 -- The customer: contacts, and one of their contacts is also in a group.
 insert into saved_contacts (user_id, phone, status, saved_name) values
@@ -25,8 +28,15 @@ insert into group_members (user_id, group_jid, group_name, phone, name) values
   ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '15550000002', 'Ben'),
   ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '19990000000', 'The admin'),
   ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', null, 'Hidden'),
+  -- In the admin's contacts with a non-saved status: out.
+  ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '15550000101', 'Pending for admin'),
+  ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '15550000102', 'Failed for admin'),
   -- Group members found through the admin's own WhatsApp are kept.
   ('00000000-0000-0000-0000-0000000000a1', '3@g.us', 'Work', '15550000003', 'Cara');
+-- The same person as the admin's pending contact, reached by a different
+-- number format but the same WhatsApp id: out.
+insert into group_members (user_id, group_jid, group_name, phone, lid, name) values
+  ('00000000-0000-0000-0000-0000000000c1', '4@g.us', 'Other', '4415550000101', '777@lid', 'Same lid');
 
 set role service_role;
 do $$ begin
@@ -38,6 +48,9 @@ do $$ begin
   assert not exists (select 1 from master_list where phone = '19990000000'), 'the admin''s own number is left out';
   assert not exists (select 1 from master_list where phone = '15550000100'), 'a number in the admin''s contacts is left out, for everyone';
   assert not exists (select 1 from master_list where phone like 'lid:%' or phone is null), 'no hidden or unresolved numbers';
+  assert not exists (select 1 from master_list where phone in ('15550000101', '15550000102')),
+    'anything in the admin''s contacts is left out, whatever its status';
+  assert not exists (select 1 from master_list where phone = '4415550000101'), 'matched on WhatsApp id too';
   assert (select customer from master_list where phone = '15550000003') = 'admin@example.com';
 end $$;
 reset role;
