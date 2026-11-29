@@ -152,7 +152,7 @@ is held by nobody.
 
 ## Upgrading an existing deployment
 
-`0002` to `0009` are additive. Two of them backfill existing rows so that nobody
+`0002` to `0010` are additive. Two of them backfill existing rows so that nobody
 notices the upgrade, and both were checked against a database that already had
 customers in it:
 
@@ -305,7 +305,7 @@ is refused and the worker is not.
 
 Left out entirely:
 - the admins' own WhatsApp numbers
-- any number in an admin's contacts (status `saved` or `existing`), whichever customer found them
+- anything in an admin's contacts, whatever its status, whichever customer found them (matched on the number and on WhatsApp's internal id)
 
 Admins come from `ADMIN_EMAILS`; the worker copies that into `profiles.is_admin` every few minutes, which is what the view reads. Contacts that were never saved (`pending`) only appear if they are also a group member. Opted-out people stay, with status `removed`. Group members are only *listed* here; nobody's address book changes unless that customer turns on group saving. The file holds other people's phone numbers, so keep it private.
 
