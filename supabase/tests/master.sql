@@ -72,4 +72,20 @@ do $$ begin
   end;
 end $$;
 reset role;
+set role authenticated;
+do $$ begin
+  begin
+    perform * from admin_audit;
+    raise exception 'a customer could read the admin audit';
+  exception when insufficient_privilege then
+    null;
+  end;
+end $$;
+reset role;
+set role service_role;
+insert into admin_audit (admin_email, action, purpose, rows) values ('admin@example.com', 'export master list', 'support', 3);
+do $$ begin
+  assert (select count(*) from admin_audit) = 1, 'the worker records admin reads';
+end $$;
+reset role;
 \echo MASTER OK

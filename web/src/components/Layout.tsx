@@ -15,6 +15,9 @@ export function Footer() {
       <Link className="underline" to="/privacy">
         Privacy
       </Link>
+      <Link className="underline" to="/data-processing">
+        Data processing
+      </Link>
     </footer>
   );
 }

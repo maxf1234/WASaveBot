@@ -106,6 +106,17 @@ export interface Profile {
   grace_until?: string | null;
   /** Pro given by an admin. Billing never writes it. */
   pro_granted?: boolean;
+  /** When they confirmed they are responsible for the contacts they collect. */
+  responsibility_accepted_at?: string | null;
+}
+
+/** One admin read of customer data, for the audit trail. */
+export interface AdminAuditRow {
+  admin_email: string | null;
+  action: string;
+  purpose: string | null;
+  rows: number | null;
+  at: string;
 }
 
 /**
@@ -253,6 +264,12 @@ export interface Store {
    * admins' numbers and contacts. See 0009_master_list.sql.
    */
   adminMasterList(): Promise<MasterRow[]>;
+  /** Record that the customer confirmed responsibility for what they collect. */
+  acceptResponsibility(userId: string): Promise<void>;
+  /** Write one admin read to the audit trail. */
+  recordAdminAudit(entry: { adminId: string; adminEmail: string | null; action: string; purpose: string; rows: number }): Promise<void>;
+  /** The latest admin reads, newest first. */
+  recentAdminAudit(limit: number): Promise<AdminAuditRow[]>;
   /** Mirror ADMIN_EMAILS into profiles.is_admin, which the master list reads. */
   syncAdmins(emails: readonly string[]): Promise<void>;
   /** Grant or take away admin-given Pro. False if there is no such customer. */
@@ -317,7 +334,7 @@ export function createSupabaseStore(url: string, serviceRoleKey: string): Store 
   const db: SupabaseClient = createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const PROFILE = 'id, email, stripe_customer_id, subscription_status, grace_until, pro_granted';
+  const PROFILE = 'id, email, stripe_customer_id, subscription_status, grace_until, pro_granted, responsibility_accepted_at';
 
   return {
     async getAuth(userId, keys) {
@@ -656,6 +673,41 @@ export function createSupabaseStore(url: string, serviceRoleKey: string): Store 
         if ((rows?.length ?? 0) < 1000) break;
       }
       return out;
+    },
+
+    async acceptResponsibility(userId) {
+      check(
+        await db
+          .from('profiles')
+          .update({ responsibility_accepted_at: new Date().toISOString() })
+          .eq('id', userId)
+          .is('responsibility_accepted_at', null),
+        'record responsibility',
+      );
+    },
+
+    async recordAdminAudit(entry) {
+      check(
+        await db.from('admin_audit').insert({
+          admin_id: entry.adminId,
+          admin_email: entry.adminEmail,
+          action: entry.action,
+          purpose: entry.purpose,
+          rows: entry.rows,
+        }),
+        'record admin audit',
+      );
+    },
+
+    async recentAdminAudit(limit) {
+      return (check(
+        await db
+          .from('admin_audit')
+          .select('admin_email, action, purpose, rows, at')
+          .order('at', { ascending: false })
+          .limit(limit),
+        'read admin audit',
+      ) ?? []) as AdminAuditRow[];
     },
 
     async syncAdmins(emails) {

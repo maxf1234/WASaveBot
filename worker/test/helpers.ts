@@ -239,6 +239,17 @@ export class MemoryStore implements Store {
   async replaceGroupMembers(userId: string, rows: GroupMemberRow[]) {
     this.groupMembers.set(userId, rows.map((r) => ({ ...r })));
   }
+  audit: { admin_email: string | null; action: string; purpose: string | null; rows: number | null; at: string }[] = [];
+  async acceptResponsibility(userId: string) {
+    const p = this.profiles.get(userId);
+    if (p && !p.responsibility_accepted_at) p.responsibility_accepted_at = new Date().toISOString();
+  }
+  async recordAdminAudit(e: { adminId: string; adminEmail: string | null; action: string; purpose: string; rows: number }) {
+    this.audit.unshift({ admin_email: e.adminEmail, action: e.action, purpose: e.purpose, rows: e.rows, at: new Date().toISOString() });
+  }
+  async recentAdminAudit(limit: number) {
+    return this.audit.slice(0, limit);
+  }
   admins = new Set<string>();
   async syncAdmins(emails: readonly string[]) {
     this.admins = new Set(emails.map((e) => e.trim().toLowerCase()));

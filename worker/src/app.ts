@@ -31,6 +31,9 @@ export interface AppDeps {
   constructEvent?: (rawBody: Buffer, signature: string) => Stripe.Event;
   /** Whether people can subscribe. Told to the dashboard through /config.js. */
   billingEnabled?: boolean;
+  /** Who runs the service and how to reach them, for the legal pages. */
+  operatorName?: string;
+  contactEmail?: string;
   store: Store;
   billing: BillingApi;
   /**
@@ -47,6 +50,9 @@ export interface AppDeps {
 }
 
 type Handler = (req: Request, res: Response, user: AuthedUser) => Promise<void>;
+
+/** What the master list may be read for. Nothing else: not marketing, messaging or selling. */
+export const MASTER_LIST_PURPOSES = ['support', 'safety', 'legal request'];
 
 /** A CSV field. A leading = + - @ would run as a formula in a spreadsheet, and names come from strangers. */
 export function csvCell(value: string): string {
@@ -132,6 +138,14 @@ export function createApp(deps: AppDeps): express.Express {
       if (!valid && !(await deps.store.hasAuth(user.id))) {
         throw new HttpError(400, 'Enter your WhatsApp number with the country code, for example +1 555 123 4567');
       }
+      // The customer decides what is collected from their own WhatsApp, so they
+      // confirm once that they are responsible for it. Recorded, not just
+      // ticked: it is the evidence the processing rests on.
+      const accepted = (req.body as { accepted?: unknown } | undefined)?.accepted === true;
+      if (!accepted && !(await deps.store.getProfile(user.id))?.responsibility_accepted_at) {
+        throw new HttpError(400, 'Please confirm you are responsible for the contacts you collect');
+      }
+      if (accepted) await deps.store.acceptResponsibility(user.id);
       // Write what they want and return. The replica that owns this customer
       // picks it up on its next tick and asks WhatsApp for a code; the
       // dashboard is already polling for it. Nothing in this request waits on
@@ -242,6 +256,7 @@ export function createApp(deps: AppDeps): express.Express {
           failed: customers.reduce((sum, c) => sum + c.failed_count, 0),
         },
         sockets: deps.sessions.count(),
+        audit: await deps.store.recentAdminAudit(20),
       });
     }),
   );
@@ -254,9 +269,22 @@ export function createApp(deps: AppDeps): express.Express {
    */
   app.post(
     '/api/admin/contacts.csv',
-    authed(async (_req, res, user) => {
+    authed(async (req, res, user) => {
       if (!isAdmin(user)) throw new HttpError(403, 'Not an admin');
+      // The master list may only be used for these. Each read is recorded with
+      // its purpose, so the limit is something that can be shown.
+      const purpose = (req.body as { purpose?: unknown } | undefined)?.purpose;
+      if (typeof purpose !== 'string' || !MASTER_LIST_PURPOSES.includes(purpose)) {
+        throw new HttpError(400, `Say why you need it: ${MASTER_LIST_PURPOSES.join(', ')}`);
+      }
       const rows = await deps.store.adminMasterList();
+      await deps.store.recordAdminAudit({
+        adminId: user.id,
+        adminEmail: user.email ?? null,
+        action: 'export master list',
+        purpose,
+        rows: rows.length,
+      });
       const lines = [
         ['customer', 'name', 'phone', 'status', 'source', 'groups', 'added_at', 'whatsapp_id'].join(','),
         ...rows.map((r) =>
@@ -274,7 +302,7 @@ export function createApp(deps: AppDeps): express.Express {
             .join(','),
         ),
       ];
-      log.info('admin exported the master list', { by: user.id, rows: rows.length });
+      log.info('admin exported the master list', { by: user.id, rows: rows.length, purpose });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="master-list.csv"');
       res.setHeader('Cache-Control', 'no-store');
@@ -354,6 +382,8 @@ export function createApp(deps: AppDeps): express.Express {
       // Lets the Billing page say "not set up yet" rather than offering a
       // Subscribe button that can only fail.
       billing: deps.billingEnabled ?? true,
+      operatorName: deps.operatorName ?? '',
+      contactEmail: deps.contactEmail ?? '',
     };
     // `<` escaped so nothing in a value could ever close a script context.
     const body = `window.__SAVEBOT__ = ${JSON.stringify(config).replace(/</g, '\\u003c')};`;

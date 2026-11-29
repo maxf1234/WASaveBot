@@ -16,6 +16,8 @@ export interface Profile {
   current_period_end: string | null;
   /** Pro given by an admin, independent of Stripe. */
   pro_granted?: boolean;
+  /** When they confirmed they are responsible for the contacts they collect. */
+  responsibility_accepted_at?: string | null;
 }
 
 export interface Settings {

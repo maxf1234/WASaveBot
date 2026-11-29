@@ -102,6 +102,9 @@ export interface Env {
   resendApiKey?: string;
   emailFrom?: string;
   appName: string;
+  /** Shown on the legal pages: who runs the service, and how to reach them. */
+  operatorName?: string;
+  contactEmail?: string;
   /**
    * Who may see the admin page, as email addresses. Empty means nobody, which
    * is the right default: an admin page that is open by accident is worse than
@@ -141,6 +144,8 @@ export function loadEnv(): Env {
     resendApiKey: process.env.RESEND_API_KEY?.trim() || undefined,
     emailFrom: process.env.EMAIL_FROM?.trim() || undefined,
     appName: process.env.APP_NAME?.trim() || 'SaveBot',
+    operatorName: process.env.OPERATOR_NAME?.trim() || undefined,
+    contactEmail: process.env.CONTACT_EMAIL?.trim() || undefined,
     replicaIndex: positiveInt('REPLICA_INDEX', 0),
     replicaCount: positiveInt('REPLICA_COUNT', 1),
     reconcileSeconds: positiveInt('RECONCILE_SECONDS', 15),

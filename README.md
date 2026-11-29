@@ -152,7 +152,7 @@ is held by nobody.
 
 ## Upgrading an existing deployment
 
-`0002` to `0011` are additive. Two of them backfill existing rows so that nobody
+`0002` to `0012` are additive. Two of them backfill existing rows so that nobody
 notices the upgrade, and both were checked against a database that already had
 customers in it:
 
@@ -321,6 +321,13 @@ The dashboard's **Groups** card scans every WhatsApp group the customer is in an
 - **Hidden numbers**: in some groups and communities WhatsApp shows members only by an internal id. They are listed as hidden and never saved.
 - **Saving them** is off by default: Settings → "Also save everyone in my groups". It goes through the same rules, opt-outs, subscription and arming as everyone else, and each scan queues only as many as the day's cap has room for. The rest wait as "not saved yet", and the automatic daily rescan carries on, so a big group fills in over several days instead of thousands of writes at once.
 - Every connected account's groups are scanned automatically 30 seconds after connecting and then once a day, saving on or off, so the master list stays full. Scan on the dashboard runs one now.
+
+## Legal
+
+- `/terms`, `/privacy` and `/data-processing` describe what the product does. Set `OPERATOR_NAME` and `CONTACT_EMAIL` on the worker; until `CONTACT_EMAIL` is set the pages show a red placeholder.
+- Before their first connect, a customer confirms they are responsible for what is collected from their WhatsApp. The time is stored in `profiles.responsibility_accepted_at`.
+- The master list download requires a purpose (support, safety, legal request) and a promise, and every download is written to `admin_audit` and shown on the admin page.
+- Internal records (record of processing, legitimate interests assessment, DPIA) are in `docs/legal/`. They are drafts for a lawyer's review.
 
 ## Behaviour worth knowing
 

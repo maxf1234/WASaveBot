@@ -6,7 +6,7 @@ import { Activity } from './pages/Activity';
 import { Admin } from './pages/Admin';
 import { Billing } from './pages/Billing';
 import { Dashboard } from './pages/Dashboard';
-import { Privacy, Terms } from './pages/Legal';
+import { DataProcessing, Privacy, Terms } from './pages/Legal';
 import { Login } from './pages/Login';
 import { Rules } from './pages/Rules';
 import { Settings } from './pages/Settings';
@@ -38,6 +38,7 @@ export function App() {
           <Route path="/login" element={<LoginRoute />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacy" element={<Privacy />} />
+          <Route path="/data-processing" element={<DataProcessing />} />
           <Route element={<RequireUser />}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/activity" element={<Activity />} />

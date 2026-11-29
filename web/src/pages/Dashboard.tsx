@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { GroupsCard } from '../components/GroupsCard';
 import { Button, Card, inputClass, Notice, Switch } from '../components/ui';
 import { api } from '../lib/api';
@@ -41,7 +42,7 @@ function csvCell(value: string): string {
 }
 
 export function Dashboard() {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const userId = user!.id;
   const subscribed = isSubscribed(profile);
 
@@ -52,6 +53,9 @@ export function Dashboard() {
   const [contacts, setContacts] = useState<SavedContact[]>([]);
   const [search, setSearch] = useState('');
   const [phone, setPhone] = useState('');
+  const [accepted, setAccepted] = useState(false);
+  // Asked once, before the first connect; the worker records when.
+  const needsAcceptance = !profile?.responsibility_accepted_at;
   // Remember that a code was on screen, so a drop back to "disconnected" can
   // say the code expired instead of looking like nothing happened.
   const hadCode = useRef(false);
@@ -254,12 +258,35 @@ export function Dashboard() {
               : 'Connect your WhatsApp to try it free: you will see who would be saved, without saving anyone.'}
           </p>
         )}
+        {!live && needsAcceptance && (
+          <label className="mb-3 flex items-start gap-2 text-sm text-slate-600">
+            <input type="checkbox" className="mt-1" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
+            <span>
+              I am responsible for the contacts and group members collected from my WhatsApp: I have a lawful reason to
+              keep them and will not use them for spam. I accept the{' '}
+              <Link className="underline" to="/terms">
+                Terms
+              </Link>
+              , the{' '}
+              <Link className="underline" to="/privacy">
+                Privacy notice
+              </Link>{' '}
+              and the{' '}
+              <Link className="underline" to="/data-processing">
+                Data Processing terms
+              </Link>
+              .
+            </span>
+          </label>
+        )}
         {!live && (
           <form
             className="flex flex-col gap-2 sm:flex-row sm:items-end"
             onSubmit={(e) => {
               e.preventDefault();
-              void run('/api/session/start', { phone });
+              void run('/api/session/start', { phone, ...(needsAcceptance ? { accepted } : {}) }).then(() => {
+                if (needsAcceptance && accepted) void refreshProfile();
+              });
             }}
           >
             <label className="block grow">
@@ -279,7 +306,7 @@ export function Dashboard() {
                 onChange={(e) => setPhone(e.target.value)}
               />
             </label>
-            <Button type="submit" disabled={busy} className="shrink-0">
+            <Button type="submit" disabled={busy || (needsAcceptance && !accepted)} className="shrink-0">
               {busy ? 'Getting code…' : 'Connect'}
             </Button>
           </form>

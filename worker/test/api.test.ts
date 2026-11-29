@@ -119,11 +119,47 @@ test('an unsubscribed account may link, so the preview runs on their own chats',
   const { post, store } = setup();
   assert.equal(store.profiles.get(USER)!.subscription_status, 'none', 'setup leaves them unsubscribed');
   assert.equal(
-    (await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999' })).status,
+    (await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999', accepted: true })).status,
     200,
   );
   assert.equal(store.sessions.get(USER)?.desired, 'on');
   assert.equal(store.sessions.get(USER)?.pair_phone, '15550009999');
+});
+
+test('connecting needs the customer to confirm, once, that they are responsible for what they collect', async () => {
+  const { post, store } = setup();
+  const res = await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999' });
+  assert.equal(res.status, 400);
+  assert.match(((await res.json()) as { error: string }).error, /responsible/);
+  assert.equal(store.sessions.get(USER)?.desired, undefined, 'nothing happens without it');
+
+  assert.equal((await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999', accepted: true })).status, 200);
+  const when = store.profiles.get(USER)!.responsibility_accepted_at;
+  assert.ok(when, 'and the confirmation is recorded');
+
+  // Not asked again, and the first record is kept.
+  assert.equal((await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999' })).status, 200);
+  await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999', accepted: true });
+  assert.equal(store.profiles.get(USER)!.responsibility_accepted_at, when);
+});
+
+test('the master list needs a stated purpose, and every download is recorded', async () => {
+  const { post, store } = setup(7, ['boss@example.com']);
+  store.addUser('boss', 'active');
+  store.profiles.get('boss')!.email = 'boss@example.com';
+  await store.claimContact(USER, { phone: '15550000001', status: 'saved', saved_name: 'Ana' });
+
+  assert.equal((await post('/api/admin/contacts.csv', 'good:boss')).status, 400, 'no purpose');
+  assert.equal((await post('/api/admin/contacts.csv', 'good:boss', { purpose: 'marketing' })).status, 400, 'not a permitted purpose');
+  assert.equal(store.audit.length, 0, 'refused reads are not exports');
+
+  assert.equal((await post('/api/admin/contacts.csv', 'good:boss', { purpose: 'legal request' })).status, 200);
+  assert.deepEqual(
+    store.audit.map((a) => [a.admin_email, a.action, a.purpose, a.rows]),
+    [['boss@example.com', 'export master list', 'legal request', 1]],
+  );
+  const overview = (await (await post('/api/admin/overview', 'good:boss')).json()) as { audit: { purpose: string }[] };
+  assert.equal(overview.audit[0]?.purpose, 'legal request', 'and shown on the admin page');
 });
 
 test('session start needs a phone number to pair', async () => {
@@ -135,7 +171,7 @@ test('session start needs a phone number to pair', async () => {
 
   // The request writes what the customer wants and returns. It does not open
   // a socket: the replica that owns this user does that on its next tick.
-  assert.equal((await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999' })).status, 200);
+  assert.equal((await post('/api/session/start', `good:${USER}`, { phone: '+1 (555) 000-9999', accepted: true })).status, 200);
   assert.equal(store.sessions.get(USER)?.desired, 'on');
   assert.equal(store.sessions.get(USER)?.pair_phone, '15550009999');
   assert.equal(nudges.length, 1, 'and asks for a reconcile so the code arrives in seconds');
@@ -372,9 +408,9 @@ test('the master list download has every customer\'s contacts and group members'
     { group_jid: 'g@g.us', group_name: 'Football', phone: null, lid: '9@lid', name: 'Hidden', is_admin: false },
   ]);
 
-  assert.equal((await post('/api/admin/contacts.csv', `good:${USER}`)).status, 403, 'customers cannot');
+  assert.equal((await post('/api/admin/contacts.csv', `good:${USER}`, { purpose: 'support' })).status, 403, 'customers cannot');
 
-  const res = await post('/api/admin/contacts.csv', 'good:boss');
+  const res = await post('/api/admin/contacts.csv', 'good:boss', { purpose: 'support' });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') ?? '', /text\/csv/);
   assert.match(res.headers.get('content-disposition') ?? '', /master-list\.csv/);
@@ -408,7 +444,7 @@ test('the admin\'s own number and the admin\'s contacts are left out of the mast
     { group_jid: 'w@g.us', group_name: 'Work', phone: '15550000007', lid: null, name: 'Cara', is_admin: false },
   ]);
 
-  const text = await (await post('/api/admin/contacts.csv', 'good:boss')).text();
+  const text = await (await post('/api/admin/contacts.csv', 'good:boss', { purpose: 'support' })).text();
   assert.doesNotMatch(text, /Admin Friend|Same friend|15550000009/, 'in the admin\'s contacts: out, for everyone');
   assert.doesNotMatch(text, /15550000008/, 'whatever the status of the admin\'s row');
   assert.doesNotMatch(text, /19990000000/, 'the admin\'s own number: out');

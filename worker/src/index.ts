@@ -83,6 +83,8 @@ const app = createApp({
   supabaseUrl: env.supabaseUrl,
   supabaseAnonKey: env.supabaseAnonKey,
   webRoot: env.webRoot,
+  operatorName: env.operatorName,
+  contactEmail: env.contactEmail,
   adminEmails: env.adminEmails,
   verifyToken: createTokenVerifier(env.supabaseUrl, env.supabaseJwtSecret),
   constructEvent:

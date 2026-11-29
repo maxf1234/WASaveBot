@@ -22,11 +22,15 @@ export async function api<T = { ok: true }>(path: string, body?: object): Promis
 }
 
 /** POST to the worker and save the response as a file. */
-export async function download(path: string, filename: string): Promise<void> {
+export async function download(path: string, filename: string, body?: object): Promise<void> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('Please sign in again.');
-  const res = await fetch(base + path, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(base + path, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
   if (!res.ok) {
     const payload = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(payload.error ?? `Request failed (${res.status})`);

@@ -17,6 +17,9 @@ interface RuntimeConfig {
   supabaseAnonKey?: string;
   /** False when the worker has no Stripe keys yet. */
   billing?: boolean;
+  /** Who runs the service and how to reach them, for the legal pages. */
+  operatorName?: string;
+  contactEmail?: string;
 }
 
 const runtime: RuntimeConfig =
@@ -29,6 +32,9 @@ export const supabaseAnonKey = runtime.supabaseAnonKey || env.VITE_SUPABASE_ANON
 
 /** Whether subscribing is possible. Defaults to on, as an older worker would not say. */
 export const billingEnabled = runtime.billing !== false;
+
+export const operatorName = runtime.operatorName || '';
+export const contactEmail = runtime.contactEmail || '';
 
 /** Empty means "same origin as this page", which is the normal case. */
 export const apiUrl = (env.VITE_API_URL ?? '').replace(/\/+$/, '');

@@ -69,6 +69,8 @@ test('/config.js gives the browser the Supabase settings and nothing else', asyn
     supabaseUrl: 'https://project.supabase.co',
     supabaseAnonKey: 'anon-key-123',
     billing: true,
+    operatorName: '',
+    contactEmail: '',
   });
 });
 

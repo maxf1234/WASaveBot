@@ -36,7 +36,23 @@ interface Customer {
   last_event_at: string | null;
 }
 
+interface AuditEntry {
+  admin_email: string | null;
+  action: string;
+  purpose: string | null;
+  rows: number | null;
+  at: string;
+}
+
+/** What the master list may be read for. The worker refuses anything else. */
+const PURPOSES = [
+  ['support', 'Support: helping a customer'],
+  ['safety', 'Safety: abuse, spam or misuse'],
+  ['legal request', 'Legal: a deletion, access or authority request'],
+] as const;
+
 interface Overview {
+  audit?: AuditEntry[];
   customers: Customer[];
   totals: {
     customers: number;
@@ -99,11 +115,16 @@ export function Admin() {
   const [loading, setLoading] = useState(true);
   const [changing, setChanging] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [purpose, setPurpose] = useState('');
+  const [promise, setPromise] = useState(false);
 
   const exportAll = async () => {
     setExporting(true);
     try {
-      await download('/api/admin/contacts.csv', `master-list-${new Date().toISOString().slice(0, 10)}.csv`);
+      await download('/api/admin/contacts.csv', `master-list-${new Date().toISOString().slice(0, 10)}.csv`, { purpose });
+      setPurpose('');
+      setPromise(false);
+      await load();
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -161,14 +182,9 @@ export function Admin() {
       <Card
         title="Everyone"
         action={
-          <div className="flex gap-2">
-            <Button variant="secondary" disabled={exporting} onClick={() => void exportAll()}>
-              {exporting ? 'Preparing…' : 'Download master list'}
-            </Button>
-            <Button variant="secondary" onClick={() => void load()}>
-              Refresh
-            </Button>
-          </div>
+          <Button variant="secondary" onClick={() => void load()}>
+            Refresh
+          </Button>
         }
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -194,6 +210,50 @@ export function Admin() {
         <p className="mt-3 text-sm text-slate-500">
           {data.sockets} WhatsApp socket{data.sockets === 1 ? '' : 's'} open on this worker.
         </p>
+      </Card>
+
+      <Card title="Master list">
+        <p className="mb-3 text-sm text-slate-600">
+          Every customer's contacts and group members, without your own number or your contacts. It may only be used
+          for support, safety and legal requests: never for marketing, messaging or selling. Every download is
+          recorded below with its purpose.
+        </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="block grow">
+            <span className="mb-1 block text-sm font-medium">Why do you need it?</span>
+            <select
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+            >
+              <option value="">Choose a reason</option>
+              {PURPOSES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button disabled={exporting || !purpose || !promise} onClick={() => void exportAll()} className="shrink-0">
+            {exporting ? 'Preparing…' : 'Download master list'}
+          </Button>
+        </div>
+        <label className="mt-2 flex items-start gap-2 text-sm text-slate-600">
+          <input type="checkbox" className="mt-1" checked={promise} onChange={(e) => setPromise(e.target.checked)} />
+          <span>I will only use it for this reason, keep it private, and delete my copy when I am done.</span>
+        </label>
+        {(data.audit?.length ?? 0) > 0 && (
+          <div className="mt-4">
+            <div className="mb-1 text-xs font-medium uppercase text-slate-500">Recent downloads</div>
+            <ul className="space-y-1 text-xs text-slate-600">
+              {data.audit!.map((a, i) => (
+                <li key={i}>
+                  {new Date(a.at).toLocaleString()} · {a.admin_email ?? 'unknown'} · {a.purpose ?? '—'} · {a.rows ?? 0} rows
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Card>
 
       <Card title="Customers">
