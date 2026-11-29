@@ -27,12 +27,16 @@ insert into group_members (user_id, group_jid, group_name, phone, name) values
   ('00000000-0000-0000-0000-0000000000c1', '2@g.us', 'Family', '15550000001', 'Ana'),
   ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '15550000002', 'Ben'),
   ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '19990000000', 'The admin'),
-  ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', null, 'Hidden'),
+
   -- In the admin's contacts with a non-saved status: out.
   ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '15550000101', 'Pending for admin'),
   ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', '15550000102', 'Failed for admin'),
   -- Group members found through the admin's own WhatsApp are kept.
   ('00000000-0000-0000-0000-0000000000a1', '3@g.us', 'Work', '15550000003', 'Cara');
+insert into group_members (user_id, group_jid, group_name, phone, lid, name) values
+  ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', null, '555@lid', 'Hidden'),
+  -- Hidden number, but the admin has this WhatsApp id in their contacts: out.
+  ('00000000-0000-0000-0000-0000000000c1', '1@g.us', 'Football', null, '777@lid', 'Hidden admin contact');
 -- The same person as the admin's pending contact, reached by a different
 -- number format but the same WhatsApp id: out.
 insert into group_members (user_id, group_jid, group_name, phone, lid, name) values
@@ -40,14 +44,16 @@ insert into group_members (user_id, group_jid, group_name, phone, lid, name) val
 
 set role service_role;
 do $$ begin
-  assert (select count(*) from master_list) = 3, 'Ana, Ben and Cara';
+  assert (select count(*) from master_list) = 4, 'Ana, Ben, Cara, and the member whose number is hidden';
   assert (select source || '|' || groups from master_list where phone = '15550000001') = 'contact, group|Family; Football',
     'a contact who is also in groups is one row, with their groups';
   assert (select status || '|' || source || '|' || name from master_list where phone = '15550000002') = 'group member|group|Ben',
     'a pending group member is listed from the group';
   assert not exists (select 1 from master_list where phone = '19990000000'), 'the admin''s own number is left out';
   assert not exists (select 1 from master_list where phone = '15550000100'), 'a number in the admin''s contacts is left out, for everyone';
-  assert not exists (select 1 from master_list where phone like 'lid:%' or phone is null), 'no hidden or unresolved numbers';
+  assert not exists (select 1 from master_list where phone like 'lid:%'), 'no unresolved senders';
+  assert (select status || '|' || source || '|' || name from master_list where phone is null)
+         = 'group member (number hidden)|group|Hidden', 'a hidden number is still listed from its group';
   assert not exists (select 1 from master_list where phone in ('15550000101', '15550000102')),
     'anything in the admin''s contacts is left out, whatever its status';
   assert not exists (select 1 from master_list where phone = '4415550000101'), 'matched on WhatsApp id too';

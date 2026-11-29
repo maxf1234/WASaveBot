@@ -257,20 +257,22 @@ export class MemoryStore implements Store {
         if (r.lid) excludedLids.add(r.lid);
       }
     }
-    const out: { customer: string | null; name: string | null; phone: string; status: string; source: string; groups: string | null; added_at: string | null }[] = [];
+    const out: { customer: string | null; name: string | null; phone: string | null; lid: string | null; status: string; source: string; groups: string | null; added_at: string | null }[] = [];
     for (const p of this.profiles.values()) {
       const contacts = new Map(
         this.rows(p.id)
           .filter((r) => r.status !== 'pending' && r.status !== 'unresolved' && !(r.lid && excludedLids.has(r.lid)))
           .map((r) => [r.phone, r]),
       );
-      const groups = new Map<string, { name: string | null; groups: Set<string> }>();
+      // Keyed on the number, or on the WhatsApp id when the number is hidden.
+      const groups = new Map<string, { phone: string | null; lid: string | null; name: string | null; groups: Set<string> }>();
       for (const g of this.groupMembers.get(p.id) ?? []) {
-        if (!g.phone || (g.lid && excludedLids.has(g.lid))) continue;
-        const entry = groups.get(g.phone) ?? { name: null, groups: new Set<string>() };
+        const key = g.phone ?? g.lid;
+        if (!key || (g.lid && excludedLids.has(g.lid))) continue;
+        const entry = groups.get(key) ?? { phone: g.phone, lid: g.lid, name: null, groups: new Set<string>() };
         entry.name ??= g.name;
         if (g.group_name) entry.groups.add(g.group_name);
-        groups.set(g.phone, entry);
+        groups.set(key, entry);
       }
       for (const phone of new Set([...contacts.keys(), ...groups.keys()])) {
         if (excluded.has(phone)) continue;
@@ -279,8 +281,9 @@ export class MemoryStore implements Store {
         out.push({
           customer: p.email,
           name: c?.saved_name ?? c?.requested_name ?? c?.push_name ?? g?.name ?? null,
-          phone,
-          status: c?.status ?? 'group member',
+          phone: c ? phone : g!.phone,
+          lid: c?.lid ?? g?.lid ?? null,
+          status: c?.status ?? (g!.phone ? 'group member' : 'group member (number hidden)'),
           source: !c ? 'group' : !g ? 'contact' : 'contact, group',
           groups: g && g.groups.size ? [...g.groups].sort().join('; ') : null,
           added_at: null,

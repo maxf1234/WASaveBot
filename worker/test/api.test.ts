@@ -380,8 +380,9 @@ test('the master list download has every customer\'s contacts and group members'
   assert.match(res.headers.get('content-disposition') ?? '', /master-list\.csv/);
   const text = await res.text();
   const lines = text.split('\r\n');
-  assert.equal(lines[0], 'customer,name,phone,status,source,groups,added_at');
-  assert.equal(lines.length, 5, 'Ana once, Gil, the formula, the opt-out; no pending, no hidden');
+  assert.equal(lines[0], 'customer,name,phone,status,source,groups,added_at,whatsapp_id');
+  assert.equal(lines.length, 6, 'Ana once, Gil, the hidden member, the formula, the opt-out; no pending');
+  assert.ok(lines.some((l) => l.includes('"Hidden","hidden by WhatsApp","group member (number hidden)","group","Football"') && l.endsWith('"9@lid"')), text);
   assert.ok(lines.some((l) => l.startsWith(`"${USER}@example.com","Ana","+15550000001","saved","contact, group","Football"`)), text);
   assert.ok(lines.some((l) => l.includes('"Gil","+15550000005","group member","group","Football"')), text);
   assert.ok(lines.some((l) => l.includes(`"'=HYPERLINK(""x"")"`)), 'a formula in a name is defused');

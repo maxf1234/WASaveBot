@@ -258,9 +258,18 @@ export function createApp(deps: AppDeps): express.Express {
       if (!isAdmin(user)) throw new HttpError(403, 'Not an admin');
       const rows = await deps.store.adminMasterList();
       const lines = [
-        ['customer', 'name', 'phone', 'status', 'source', 'groups', 'added_at'].join(','),
+        ['customer', 'name', 'phone', 'status', 'source', 'groups', 'added_at', 'whatsapp_id'].join(','),
         ...rows.map((r) =>
-          [r.customer ?? '', r.name ?? '', `+${r.phone}`, r.status, r.source, r.groups ?? '', r.added_at ?? '']
+          [
+            r.customer ?? '',
+            r.name ?? '',
+            r.phone ? `+${r.phone}` : 'hidden by WhatsApp',
+            r.status,
+            r.source,
+            r.groups ?? '',
+            r.added_at ?? '',
+            r.lid ?? '',
+          ]
             .map(csvCell)
             .join(','),
         ),
