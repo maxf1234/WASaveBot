@@ -122,7 +122,7 @@ export function GroupsCard({ userId, connected }: { userId: string; connected: b
           ? `${counts.members} members found in ${counts.groups} groups${
               counts.hidden ? `, ${counts.hidden} with numbers WhatsApp keeps hidden` : ''
             }. Last scanned ${new Date(scannedAt).toLocaleString()}.`
-          : 'Find everyone in your WhatsApp groups, with their names and numbers. Nobody in the group is told.'}
+          : 'Your groups are scanned automatically once WhatsApp is connected, and then daily. Nobody in the group is told.'}
       </p>
       <p className="mb-4 text-sm text-slate-600">
         {saveGroups ? (

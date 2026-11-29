@@ -143,13 +143,18 @@ export interface RuleRow {
   created_at: string;
 }
 
-/** One contact from any customer, for the admin export. */
-export interface AdminContactRow {
-  owner_email: string | null;
-  phone: string;
+/** One row of the master list (the master_list view). */
+export interface MasterRow {
+  customer: string | null;
   name: string | null;
-  status: ContactStatus;
-  created_at: string;
+  phone: string;
+  /** A contact status, or 'group member' for somebody only seen in a group. */
+  status: string;
+  /** 'contact', 'group', or 'contact, group'. */
+  source: string;
+  /** Their groups, '; '-separated, when they are in any. */
+  groups: string | null;
+  added_at: string | null;
 }
 
 /** One customer, as the admin page shows them. */
@@ -240,8 +245,13 @@ export interface Store {
   adminOverview(limit: number): Promise<AdminRow[]>;
   /** Replace everything known about this customer's group members with a fresh scan. */
   replaceGroupMembers(userId: string, rows: GroupMemberRow[]): Promise<void>;
-  /** Every customer's contacts, oldest first, for the admin export. */
-  adminContacts(): Promise<AdminContactRow[]>;
+  /**
+   * The master list: every customer's contacts and group members, minus the
+   * admins' numbers and contacts. See 0009_master_list.sql.
+   */
+  adminMasterList(): Promise<MasterRow[]>;
+  /** Mirror ADMIN_EMAILS into profiles.is_admin, which the master list reads. */
+  syncAdmins(emails: readonly string[]): Promise<void>;
   /** Grant or take away admin-given Pro. False if there is no such customer. */
   setProGranted(userId: string, granted: boolean): Promise<boolean>;
   deleteUser(userId: string): Promise<void>;
@@ -627,34 +637,37 @@ export function createSupabaseStore(url: string, serviceRoleKey: string): Store 
       }
     },
 
-    async adminContacts() {
-      const out: AdminContactRow[] = [];
+    async adminMasterList() {
+      const out: MasterRow[] = [];
       for (let from = 0; ; from += 1000) {
         const rows = check(
           await db
-            .from('saved_contacts')
-            .select('id, phone, saved_name, requested_name, push_name, status, created_at, profiles(email)')
-            // Pending rows were never saved: people found in old chats or held
-            // by the daily cap. They are not part of "contacts saved".
-            .neq('status', 'pending')
-            .order('id', { ascending: true })
+            .from('master_list')
+            .select('customer, name, phone, status, source, groups, added_at')
+            .order('customer', { ascending: true })
+            .order('phone', { ascending: true })
             .range(from, from + 999),
-          'read all contacts',
+          'read master list',
         );
-        for (const r of rows ?? []) {
-          const owner = r.profiles as { email?: string | null } | { email?: string | null }[] | null;
-          out.push({
-            owner_email: (Array.isArray(owner) ? owner[0]?.email : owner?.email) ?? null,
-            // An unresolved row's "phone" is a WhatsApp internal id, not a number.
-            phone: r.status === 'unresolved' ? '' : (r.phone as string),
-            name: ((r.saved_name ?? r.requested_name ?? r.push_name) as string | null) ?? null,
-            status: r.status as ContactStatus,
-            created_at: r.created_at as string,
-          });
-        }
+        out.push(...((rows ?? []) as MasterRow[]));
         if ((rows?.length ?? 0) < 1000) break;
       }
       return out;
+    },
+
+    async syncAdmins(emails) {
+      const list = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+      // Grant first, then revoke the rest, so there is never a moment with no admin.
+      if (list.length > 0) {
+        check(await db.from('profiles').update({ is_admin: true }).in('email', list).eq('is_admin', false), 'mark admins');
+        const quoted = `(${list.map((e) => `"${e.replaceAll('"', '')}"`).join(',')})`;
+        check(
+          await db.from('profiles').update({ is_admin: false }).eq('is_admin', true).not('email', 'in', quoted),
+          'unmark former admins',
+        );
+      } else {
+        check(await db.from('profiles').update({ is_admin: false }).eq('is_admin', true), 'unmark admins');
+      }
     },
 
     async setProGranted(userId, granted) {

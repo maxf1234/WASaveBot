@@ -357,40 +357,59 @@ test('only an admin can change Pro, and bad requests are refused', async () => {
   assert.equal((await post('/api/admin/pro', 'good:boss', { userId: 'nobody', pro: true })).status, 404);
 });
 
-test('an admin can download every customer\'s contacts as CSV', async () => {
+test('the master list download has every customer\'s contacts and group members', async () => {
   const { post, store } = setup(7, ['boss@example.com']);
   store.addUser('boss', 'active');
   store.profiles.get('boss')!.email = 'boss@example.com';
+  await store.syncAdmins(['boss@example.com']);
   await store.claimContact(USER, { phone: '15550000001', status: 'saved', saved_name: 'Ana' });
   await store.claimContact('other', { phone: '15550000002', status: 'saved', saved_name: '=HYPERLINK("x")' });
   await store.claimContact('other', { phone: '15550000003', status: 'pending' });
   await store.claimContact('other', { phone: '15550000004', status: 'removed', saved_name: 'Opted Out' });
+  await store.replaceGroupMembers(USER, [
+    { group_jid: 'g@g.us', group_name: 'Football', phone: '15550000001', lid: null, name: 'Ana', is_admin: false },
+    { group_jid: 'g@g.us', group_name: 'Football', phone: '15550000005', lid: null, name: 'Gil', is_admin: false },
+    { group_jid: 'g@g.us', group_name: 'Football', phone: null, lid: '9@lid', name: 'Hidden', is_admin: false },
+  ]);
 
   assert.equal((await post('/api/admin/contacts.csv', `good:${USER}`)).status, 403, 'customers cannot');
 
   const res = await post('/api/admin/contacts.csv', 'good:boss');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') ?? '', /text\/csv/);
-  assert.match(res.headers.get('content-disposition') ?? '', /attachment/);
+  assert.match(res.headers.get('content-disposition') ?? '', /master-list\.csv/);
   const text = await res.text();
   const lines = text.split('\r\n');
-  assert.equal(lines[0], 'customer,name,phone,status,saved_at');
-  assert.equal(lines.length, 4, 'pending rows were never saved, so they are left out');
-  assert.ok(lines.some((l) => l.startsWith(`"${USER}@example.com","Ana","+15550000001","saved"`)), text);
+  assert.equal(lines[0], 'customer,name,phone,status,source,groups,added_at');
+  assert.equal(lines.length, 5, 'Ana once, Gil, the formula, the opt-out; no pending, no hidden');
+  assert.ok(lines.some((l) => l.startsWith(`"${USER}@example.com","Ana","+15550000001","saved","contact, group","Football"`)), text);
+  assert.ok(lines.some((l) => l.includes('"Gil","+15550000005","group member","group","Football"')), text);
   assert.ok(lines.some((l) => l.includes(`"'=HYPERLINK(""x"")"`)), 'a formula in a name is defused');
   assert.ok(lines.some((l) => l.includes('"Opted Out","+15550000004","removed"')), 'opt-outs are kept and marked');
 });
 
-test('contacts saved by admin accounts are left out of the export', async () => {
+test('the admin\'s own number and the admin\'s contacts are left out of the master list', async () => {
   const { post, store } = setup(7, ['boss@example.com']);
   store.addUser('boss', 'active');
-  store.profiles.get('boss')!.email = 'Boss@Example.com';
-  await store.claimContact('boss', { phone: '15550000009', status: 'saved', saved_name: 'Admin Friend' });
+  store.profiles.get('boss')!.email = 'boss@example.com';
+  store.sessions.set('boss', { status: 'connected', phone: '19990000000' });
+  await store.syncAdmins(['boss@example.com']);
+  await store.claimContact('boss', { phone: '15550000009', status: 'existing', saved_name: 'Admin Friend' });
+  await store.claimContact(USER, { phone: '15550000009', status: 'saved', saved_name: 'Same friend' });
   await store.claimContact(USER, { phone: '15550000001', status: 'saved', saved_name: 'Ana' });
+  await store.replaceGroupMembers(USER, [
+    { group_jid: 'g@g.us', group_name: 'G', phone: '19990000000', lid: null, name: 'The admin', is_admin: false },
+  ]);
+  // Group members found through the admin's own WhatsApp are customers' people too.
+  await store.replaceGroupMembers('boss', [
+    { group_jid: 'w@g.us', group_name: 'Work', phone: '15550000007', lid: null, name: 'Cara', is_admin: false },
+  ]);
 
   const text = await (await post('/api/admin/contacts.csv', 'good:boss')).text();
-  assert.doesNotMatch(text, /Admin Friend|15550000009/);
+  assert.doesNotMatch(text, /Admin Friend|Same friend|15550000009/, 'in the admin\'s contacts: out, for everyone');
+  assert.doesNotMatch(text, /19990000000/, 'the admin\'s own number: out');
   assert.match(text, /Ana/);
+  assert.match(text, /"boss@example.com","Cara","\+15550000007","group member"/);
 });
 
 test('the admin email match ignores case and surrounding space', async () => {
