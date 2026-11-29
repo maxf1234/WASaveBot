@@ -67,6 +67,7 @@ const billing: BillingApi = !stripe ? noBilling : new Billing(stripe, store, pol
 const maintenance = new Maintenance(store, { nudge: () => sessions.nudge() }, {
   retentionDays: env.eventRetentionDays,
   freePreviewDays: env.freePreviewDays,
+  adminEmails: env.adminEmails,
 });
 
 if (env.adminEmails.length === 0) {

@@ -17,3 +17,4 @@ q "$here/supabase_shim.sql"
 for m in "$here"/../migrations/*.sql; do q "$m"; done
 q "$here/claim.sql"
 q "$here/rls.sql"
+q "$here/master.sql"

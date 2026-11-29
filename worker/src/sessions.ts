@@ -240,10 +240,12 @@ export class SessionManager {
   }
 
   /**
-   * Group scans: the ones customers asked for, and the daily rescan for
-   * accounts with group saving on.
+   * Group scans: the ones customers asked for, and the automatic one every
+   * connected account gets shortly after connecting and then daily, which
+   * keeps the master list full without anyone pressing a button. Scanning
+   * only reads; whether anyone is saved is still `save_groups`.
    *
-   * The daily rescan is what makes group saving finish: each scan queues only
+   * The daily rescan is also what makes group saving finish: each scan queues only
    * as many people as the day's cap has room for, so a large group is saved
    * over several days rather than in one burst. It waits until a socket has
    * been open a little while, because WhatsApp fills in the number behind
@@ -269,7 +271,6 @@ export class SessionManager {
           if (now - (live.connectedAt ?? now) < GROUP_SCAN_SETTLE_MS) continue;
           const last = intent.groups_scanned_at ? Date.parse(intent.groups_scanned_at) : 0;
           if (now - last < GROUP_RESCAN_MS) continue;
-          if (!(await this.policy.get(intent.user_id)).settings.save_groups) continue;
         }
         live.scanning = true;
         try {

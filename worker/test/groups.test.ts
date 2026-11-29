@@ -190,7 +190,7 @@ test('a scan the customer asks for runs on the next reconcile and is cleared', a
   assert.ok(m.store.sessions.get(USER)!.groups_scanned_at);
 });
 
-test('with group saving on, scans happen by themselves after connecting and then daily', async () => {
+test('scans happen by themselves after connecting and then daily', async () => {
   const m = managerSetup();
   m.store.settings.get(USER)!.save_groups = true;
   await connect(m);
@@ -212,12 +212,13 @@ test('with group saving on, scans happen by themselves after connecting and then
   assert.equal(m.store.groupMembers.get(USER)?.length, 1, 'rescanned a day later');
 });
 
-test('with group saving off, nothing scans unless asked', async () => {
+test('with group saving off, groups are still scanned (listed, not saved)', async () => {
   const m = managerSetup();
   await connect(m);
-  m.advance(GROUP_RESCAN_MS * 2);
+  m.advance(GROUP_SCAN_SETTLE_MS);
   await m.manager.reconcile();
-  assert.equal(m.store.groupMembers.get(USER), undefined);
+  assert.equal(m.store.groupMembers.get(USER)?.length, 1, 'scanned for the master list');
+  assert.equal(m.sockets[0]!.saved.length, 0, 'and nobody saved');
 });
 
 // ---------------------------------------------------------------- API

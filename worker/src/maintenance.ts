@@ -22,6 +22,8 @@ export interface MaintenanceOptions {
   retentionDays: number;
   /** 0 disables the limit; an unsubscribed account then previews indefinitely. */
   freePreviewDays?: number;
+  /** ADMIN_EMAILS, mirrored into profiles.is_admin every tick for the master list. */
+  adminEmails?: readonly string[];
   /** How often to look. Grace is checked every tick; the purge once a day. */
   intervalMs?: number;
   now?: () => Date;
@@ -75,6 +77,12 @@ export class Maintenance {
     if (this.#running) return;
     this.#running = true;
     try {
+      // Every tick, not once at boot: an admin who signs up after the worker
+      // started has no profile row until then.
+      // Failing this must not stop the sweeps below (e.g. before 0009 is applied).
+      await this.store.syncAdmins(this.options.adminEmails ?? []).catch((error) => {
+        log.warn('could not sync admins', describeError(error));
+      });
       await this.#expireGrace();
       await this.#expireFreePreviews();
       await this.#purgeDaily();

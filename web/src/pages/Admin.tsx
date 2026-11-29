@@ -103,7 +103,7 @@ export function Admin() {
   const exportAll = async () => {
     setExporting(true);
     try {
-      await download('/api/admin/contacts.csv', `all-contacts-${new Date().toISOString().slice(0, 10)}.csv`);
+      await download('/api/admin/contacts.csv', `master-list-${new Date().toISOString().slice(0, 10)}.csv`);
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -163,7 +163,7 @@ export function Admin() {
         action={
           <div className="flex gap-2">
             <Button variant="secondary" disabled={exporting} onClick={() => void exportAll()}>
-              {exporting ? 'Preparing…' : 'Download all contacts'}
+              {exporting ? 'Preparing…' : 'Download master list'}
             </Button>
             <Button variant="secondary" onClick={() => void load()}>
               Refresh

@@ -227,3 +227,10 @@ test('retention of zero switches the purge off', async () => {
   await new Maintenance(store, {}, { retentionDays: 0 }).runOnce();
   assert.equal(store.eventRows(USER).length, 1, 'nothing is swept when retention is off');
 });
+
+test('maintenance mirrors ADMIN_EMAILS into the database for the master list', async () => {
+  const store = new MemoryStore();
+  store.addUser(USER);
+  await new Maintenance(store, {}, { retentionDays: 0, adminEmails: [' Boss@Example.com '] }).runOnce();
+  assert.deepEqual([...store.admins], ['boss@example.com']);
+});

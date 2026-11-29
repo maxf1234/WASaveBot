@@ -239,18 +239,49 @@ export class MemoryStore implements Store {
   async replaceGroupMembers(userId: string, rows: GroupMemberRow[]) {
     this.groupMembers.set(userId, rows.map((r) => ({ ...r })));
   }
-  async adminContacts() {
-    return [...this.profiles.values()].flatMap((p) =>
-      this.rows(p.id)
-        .filter((r) => r.status !== 'pending')
-        .map((r) => ({
-          owner_email: p.email,
-          phone: r.status === 'unresolved' ? '' : r.phone,
-          name: r.saved_name ?? r.requested_name ?? r.push_name ?? null,
-          status: r.status,
-          created_at: new Date().toISOString(),
-        })),
-    );
+  admins = new Set<string>();
+  async syncAdmins(emails: readonly string[]) {
+    this.admins = new Set(emails.map((e) => e.trim().toLowerCase()));
+  }
+  /** The same rules as the master_list view. */
+  async adminMasterList() {
+    const isAdmin = (id: string) => this.admins.has((this.profiles.get(id)?.email ?? '').toLowerCase());
+    const excluded = new Set<string>();
+    for (const p of this.profiles.values()) {
+      if (!isAdmin(p.id)) continue;
+      const phone = this.sessions.get(p.id)?.phone;
+      if (phone) excluded.add(phone);
+      for (const r of this.rows(p.id)) if (r.status === 'saved' || r.status === 'existing') excluded.add(r.phone);
+    }
+    const out: { customer: string | null; name: string | null; phone: string; status: string; source: string; groups: string | null; added_at: string | null }[] = [];
+    for (const p of this.profiles.values()) {
+      const contacts = new Map(
+        this.rows(p.id).filter((r) => r.status !== 'pending' && r.status !== 'unresolved').map((r) => [r.phone, r]),
+      );
+      const groups = new Map<string, { name: string | null; groups: Set<string> }>();
+      for (const g of this.groupMembers.get(p.id) ?? []) {
+        if (!g.phone) continue;
+        const entry = groups.get(g.phone) ?? { name: null, groups: new Set<string>() };
+        entry.name ??= g.name;
+        if (g.group_name) entry.groups.add(g.group_name);
+        groups.set(g.phone, entry);
+      }
+      for (const phone of new Set([...contacts.keys(), ...groups.keys()])) {
+        if (excluded.has(phone)) continue;
+        const c = contacts.get(phone);
+        const g = groups.get(phone);
+        out.push({
+          customer: p.email,
+          name: c?.saved_name ?? c?.requested_name ?? c?.push_name ?? g?.name ?? null,
+          phone,
+          status: c?.status ?? 'group member',
+          source: !c ? 'group' : !g ? 'contact' : 'contact, group',
+          groups: g && g.groups.size ? [...g.groups].sort().join('; ') : null,
+          added_at: null,
+        });
+      }
+    }
+    return out;
   }
   async setProGranted(userId: string, granted: boolean) {
     const profile = this.profiles.get(userId);

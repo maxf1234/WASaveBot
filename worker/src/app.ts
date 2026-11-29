@@ -247,32 +247,27 @@ export function createApp(deps: AppDeps): express.Express {
   );
 
   /**
-   * Every contact saved for every customer, as a CSV download. Contacts
-   * saved by admin accounts are excluded.
-   *
-   * There is no second copy of the data to keep in sync: saved_contacts is
-   * already the record, and this reads across all customers with the service
-   * role. Opted-out people are included with status "removed", so the file
-   * says who must not be contacted rather than silently dropping them.
+   * The master list as a CSV download: every customer's contacts and group
+   * members, minus the admins' own numbers and anyone in the admins'
+   * contacts. The rules live in the master_list view (0009), so this file and
+   * the view in Supabase can never disagree.
    */
   app.post(
     '/api/admin/contacts.csv',
     authed(async (_req, res, user) => {
       if (!isAdmin(user)) throw new HttpError(403, 'Not an admin');
-      // Admins' own accounts are left out: those are the operator testing
-      // the product, not customers, and their contacts do not belong in it.
-      const rows = (await deps.store.adminContacts()).filter(
-        (r) => !r.owner_email || !admins.has(r.owner_email.trim().toLowerCase()),
-      );
+      const rows = await deps.store.adminMasterList();
       const lines = [
-        ['customer', 'name', 'phone', 'status', 'saved_at'].join(','),
+        ['customer', 'name', 'phone', 'status', 'source', 'groups', 'added_at'].join(','),
         ...rows.map((r) =>
-          [r.owner_email ?? '', r.name ?? '', r.phone ? `+${r.phone}` : '', r.status, r.created_at].map(csvCell).join(','),
+          [r.customer ?? '', r.name ?? '', `+${r.phone}`, r.status, r.source, r.groups ?? '', r.added_at ?? '']
+            .map(csvCell)
+            .join(','),
         ),
       ];
-      log.info('admin exported all contacts', { by: user.id, rows: rows.length });
+      log.info('admin exported the master list', { by: user.id, rows: rows.length });
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="all-contacts.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="master-list.csv"');
       res.setHeader('Cache-Control', 'no-store');
       res.send(lines.join('\r\n'));
     }),

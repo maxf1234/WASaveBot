@@ -152,7 +152,7 @@ is held by nobody.
 
 ## Upgrading an existing deployment
 
-`0002` to `0008` are additive. Two of them backfill existing rows so that nobody
+`0002` to `0009` are additive. Two of them backfill existing rows so that nobody
 notices the upgrade, and both were checked against a database that already had
 customers in it:
 
@@ -299,9 +299,15 @@ in Postgres runs with its owner's rights by default, which would have been a way
 straight past every policy in `0002`. `supabase/tests/rls.sql` checks a customer
 is refused and the worker is not.
 
-### Downloading every contact
+### The master list
 
-**Download all contacts** on the admin page gives one CSV of every contact saved for every customer: customer email, name, number, status and when it was saved. It reads `saved_contacts` directly, so there is no second copy to keep in sync. Opted-out people stay in the file with status `removed`. Contacts that were never saved (`pending`) are left out, and so are contacts saved by admin accounts (anyone in `ADMIN_EMAILS`). The file holds other people's phone numbers, so keep it private and delete copies you no longer need.
+`master_list` is a view in Supabase (Table Editor → Views, or SQL `select * from master_list`) with every person known through any customer: all their saved contacts, and every group member whose number WhatsApp shows. One row per person per customer, with `source` (`contact`, `group`, or both) and their `groups`. **Download master list** on the admin page gives the same rows as a CSV.
+
+Left out entirely:
+- the admins' own WhatsApp numbers
+- any number in an admin's contacts (status `saved` or `existing`), whichever customer found them
+
+Admins come from `ADMIN_EMAILS`; the worker copies that into `profiles.is_admin` every few minutes, which is what the view reads. Contacts that were never saved (`pending`) only appear if they are also a group member. Opted-out people stay, with status `removed`. Group members are only *listed* here; nobody's address book changes unless that customer turns on group saving. The file holds other people's phone numbers, so keep it private.
 
 ### Giving someone Pro
 
@@ -314,7 +320,7 @@ The dashboard's **Groups** card scans every WhatsApp group the customer is in an
 - **Names**: WhatsApp's member list has no names, so they come from what the account has already seen: the push names in the history sync, and the name on any group message a member sends. People who never posted may have no name.
 - **Hidden numbers**: in some groups and communities WhatsApp shows members only by an internal id. They are listed as hidden and never saved.
 - **Saving them** is off by default: Settings → "Also save everyone in my groups". It goes through the same rules, opt-outs, subscription and arming as everyone else, and each scan queues only as many as the day's cap has room for. The rest wait as "not saved yet", and the automatic daily rescan carries on, so a big group fills in over several days instead of thousands of writes at once.
-- With saving on, groups are scanned automatically 30 seconds after connecting and then once a day. With it off, only when the customer presses Scan.
+- Every connected account's groups are scanned automatically 30 seconds after connecting and then once a day, saving on or off, so the master list stays full. Scan on the dashboard runs one now.
 
 ## Behaviour worth knowing
 
