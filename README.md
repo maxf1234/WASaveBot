@@ -152,7 +152,7 @@ is held by nobody.
 
 ## Upgrading an existing deployment
 
-`0002` to `0010` are additive. Two of them backfill existing rows so that nobody
+`0002` to `0011` are additive. Two of them backfill existing rows so that nobody
 notices the upgrade, and both were checked against a database that already had
 customers in it:
 
@@ -301,7 +301,7 @@ is refused and the worker is not.
 
 ### The master list
 
-`master_list` is a view in Supabase (Table Editor → Views, or SQL `select * from master_list`) with every person known through any customer: all their saved contacts, and every group member whose number WhatsApp shows. One row per person per customer, with `source` (`contact`, `group`, or both) and their `groups`. **Download master list** on the admin page gives the same rows as a CSV.
+`master_list` is a view in Supabase (Table Editor → Views, or SQL `select * from master_list`) with every person known through any customer: all their saved contacts, and everyone in their groups. Members whose number WhatsApp hides are listed too, with their name, groups and WhatsApp id (`lid`), phone blank and status `group member (number hidden)`. One row per person per customer, with `source` (`contact`, `group`, or both) and their `groups`. **Download master list** on the admin page gives the same rows as a CSV.
 
 Left out entirely:
 - the admins' own WhatsApp numbers

@@ -147,7 +147,10 @@ export interface RuleRow {
 export interface MasterRow {
   customer: string | null;
   name: string | null;
-  phone: string;
+  /** Null for a group member whose number WhatsApp hides. */
+  phone: string | null;
+  /** WhatsApp's internal id, the only identifier for a hidden number. */
+  lid: string | null;
   /** A contact status, or 'group member' for somebody only seen in a group. */
   status: string;
   /** 'contact', 'group', or 'contact, group'. */
@@ -643,7 +646,7 @@ export function createSupabaseStore(url: string, serviceRoleKey: string): Store 
         const rows = check(
           await db
             .from('master_list')
-            .select('customer, name, phone, status, source, groups, added_at')
+            .select('customer, name, phone, lid, status, source, groups, added_at')
             .order('customer', { ascending: true })
             .order('phone', { ascending: true })
             .range(from, from + 999),
