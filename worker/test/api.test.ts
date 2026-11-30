@@ -416,6 +416,27 @@ test('the admin\'s own number and the admin\'s contacts are left out of the mast
   assert.match(text, /"boss@example.com","Cara","\+15550000007","group member"/);
 });
 
+test('each number appears once in the master list, however many customers have it', async () => {
+  const { post, store } = setup(7, ['boss@example.com']);
+  store.addUser('boss', 'active');
+  store.profiles.get('boss')!.email = 'boss@example.com';
+  await store.syncAdmins(['boss@example.com']);
+  await store.claimContact(USER, { phone: '15550000001', status: 'saved', saved_name: 'Ana' });
+  await store.claimContact('other', { phone: '15550000001', status: 'failed', saved_name: 'Ana B' });
+  await store.replaceGroupMembers('other', [
+    { group_jid: 'g@g.us', group_name: 'Football', phone: '15550000001', lid: null, name: 'Ana', is_admin: false },
+  ]);
+
+  const text = await (await post('/api/admin/contacts.csv', 'good:boss')).text();
+  const rows = text.split('\r\n').slice(1);
+  assert.equal(rows.length, 1, text);
+  assert.ok(
+    rows[0]!.startsWith(`"other@example.com; ${USER}@example.com","Ana","+15550000001","failed; saved","contact, group","Football"`)
+      || rows[0]!.startsWith(`"${USER}@example.com; other@example.com","Ana","+15550000001","failed; saved","contact, group","Football"`),
+    rows[0]!,
+  );
+});
+
 test('the admin email match ignores case and surrounding space', async () => {
   const { post } = setup(7, ['  BOSS@Example.com ']);
   assert.deepEqual(await (await post('/api/admin/check', 'good:boss')).json(), { admin: true });

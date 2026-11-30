@@ -290,7 +290,36 @@ export class MemoryStore implements Store {
         });
       }
     }
-    return out;
+    // One row per person, as the view does since 0013.
+    const merged = new Map<string, (typeof out)[number] & { customers: Set<string>; statuses: Set<string>; contact: boolean; group: boolean; groupSet: Set<string>; contactNamed: boolean }>();
+    for (const row of out) {
+      const key = row.phone ?? row.lid ?? '';
+      const m = merged.get(key) ?? {
+        ...row, name: null, customers: new Set<string>(), statuses: new Set<string>(), contact: false, group: false, groupSet: new Set<string>(), contactNamed: false,
+      };
+      if (row.customer) m.customers.add(row.customer);
+      m.statuses.add(row.status);
+      m.contact ||= row.source !== 'group';
+      m.group ||= row.source !== 'contact';
+      for (const g of row.groups?.split('; ') ?? []) m.groupSet.add(g);
+      // A name a customer saved beats a group display name.
+      if (row.source !== 'group' && row.name && !m.contactNamed) {
+        m.name = row.name;
+        m.contactNamed = true;
+      }
+      m.name ??= row.name;
+      merged.set(key, m);
+    }
+    return [...merged.values()].map((m) => ({
+      customer: [...m.customers].sort().join('; ') || null,
+      name: m.name,
+      phone: m.phone,
+      lid: m.lid,
+      status: [...m.statuses].sort().join('; '),
+      source: m.contact && m.group ? 'contact, group' : m.contact ? 'contact' : 'group',
+      groups: m.groupSet.size ? [...m.groupSet].sort().join('; ') : null,
+      added_at: null,
+    }));
   }
   async setProGranted(userId: string, granted: boolean) {
     const profile = this.profiles.get(userId);
